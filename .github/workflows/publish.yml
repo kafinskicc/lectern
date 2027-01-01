@@ -1,0 +1,52 @@
+name: Publish fonts
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "30 18 * * *"
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency: publish
+
+env:
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep GitHub from turning off the schedule after 60 quiet days
+        run: gh workflow enable publish.yml
+      - name: Publish fonts if there is a new Minecraft version
+        shell: bash
+        env:
+          NOTES: |
+            **`Lectern.zip`** contains the default Minecraft Java Edition font, Lectern Enchanting and Lectern Illager.
+
+            - **Desktop:** Install `ttf/Lectern-Regular.ttf` and choose **Lectern** in your app's font menu.
+            - **Web:** Copy `webfonts/` next to your HTML file. Link `webfonts/lectern.css` and set `font-family: Lectern, sans-serif;`.
+
+            **`Lectern-Uniform.zip`** adds wider Unicode coverage, Japanese variants and private-use characters.
+
+            - **Desktop:** Install the unnumbered Uniform file and all numbered parts of your chosen style from `ttf/`.
+            - **Web:** Extract the ZIP into `uniform/`. Link `uniform/webfonts/uniform.css` and use `font-family: Lectern, "Lectern Uniform", sans-serif;` to fill gaps in the default font.
+
+            Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+        run: |
+          latest=$(curl --fail --silent --show-error https://piston-meta.mojang.com/mc/game/version_manifest_v2.json | jq --exit-status --raw-output .latest.release)
+          published=$(gh release list --exclude-drafts --json tagName --jq '.[].tagName')
+          if grep --fixed-strings --line-regexp "$latest" <<< "$published"; then
+            exit
+          fi
+          gh repo clone "$GH_REPO" . -- --depth=1
+          commit=$(git rev-parse HEAD)
+          title=$(env --unset=GH_TOKEN pipx run uv==0.14.0 run --locked src/main.py --uniform)
+          (cd fonts && zip --recurse-paths ../Lectern.zip ttf webfonts)
+          (cd fonts/uniform && zip --recurse-paths ../../Lectern-Uniform.zip ttf webfonts Unifont-LICENSE.txt)
+          gh release create "${title#Lectern }" Lectern.zip Lectern-Uniform.zip \
+            --target "$commit" --latest --title "$title" --notes "$NOTES"

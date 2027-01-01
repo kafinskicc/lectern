@@ -1,0 +1,5 @@
+[project]
+name = "lectern"
+version = "0.1.0"
+requires-python = "==3.15.*"
+dependencies = ["fonttools[woff]==4.69.1", "pillow==13.0.0"]
